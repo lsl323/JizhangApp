@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>记账本</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="记账本">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2c3e50">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Microsoft YaHei','PingFang SC',sans-serif; background:#f5f5f5; color:#333; max-width:640px; margin:0 auto; padding:12px; min-height:100vh; }
+
+.header { text-align:center; padding:16px 0 8px; }
+.header h1 { font-size:22px; color:#2c3e50; }
+
+.summary-row { display:flex; gap:8px; margin:12px 0; }
+.summary-card { flex:1; background:#fff; border-radius:10px; padding:12px 8px; text-align:center; box-shadow:0 1px 3px rgba(0,0,0,0.05); }
+.summary-card .val { font-size:22px; font-weight:700; }
+.summary-card .lbl { font-size:11px; color:#999; margin-top:2px; }
+.summary-card.personal .val { color:#e74c3c; }
+.summary-card.business .val { color:#2980b9; }
+.summary-card.balance .val { color:#27ae60; font-size:16px; }
+
+.tabs { display:flex; gap:4px; margin:12px 0; background:#fff; border-radius:10px; padding:4px; box-shadow:0 1px 3px rgba(0,0,0,0.05); }
+.tab { flex:1; text-align:center; padding:10px 4px; border-radius:8px; font-size:13px; cursor:pointer; border:none; background:transparent; color:#666; }
+.tab.active { background:#2c3e50; color:#fff; font-weight:600; }
+
+.card { background:#fff; border-radius:10px; padding:16px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,0.05); }
+.card h3 { font-size:15px; margin-bottom:12px; color:#2c3e50; }
+
+.form-row { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
+.form-group { display:flex; flex-direction:column; gap:4px; flex:1; min-width:80px; }
+.form-group label { font-size:11px; color:#999; }
+.form-group input, .form-group select, .form-group textarea { padding:8px 10px; border:1px solid #e0e0e0; border-radius:6px; font-size:13px; outline:none; font-family:inherit; }
+.form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color:#2c3e50; }
+
+/* 支付方式：输入框+下拉建议 */
+.pay-input-wrap { position:relative; flex:1; min-width:120px; }
+.pay-input-wrap input { width:100%; }
+.pay-suggestions { display:none; position:absolute; top:100%; left:0; right:0; background:#fff; border:1px solid #e0e0e0; border-radius:6px; z-index:10; max-height:180px; overflow-y:auto; box-shadow:0 4px 12px rgba(0,0,0,0.1); }
+.pay-suggestions.show { display:block; }
+.pay-suggestion { padding:8px 12px; font-size:13px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; }
+.pay-suggestion:hover { background:#f5f5f5; }
+.pay-suggestion .remove-hint { font-size:10px; color:#ccc; display:none; }
+.pay-suggestion:hover .remove-hint { display:inline; }
+.pay-suggestion.selected { background:#e3f2fd; }
+
+.btn { padding:10px 20px; border:none; border-radius:8px; font-size:14px; cursor:pointer; font-weight:600; }
+.btn-primary { background:#2c3e50; color:#fff; width:100%; }
+.btn-primary:active { background:#1a252f; }
+.btn-outline { background:#fff; color:#2c3e50; border:1.5px solid #2c3e50; }
+.btn-sm { padding:6px 12px; font-size:12px; }
+.btn-danger { background:transparent; color:#e74c3c; font-size:11px; padding:4px 8px; cursor:pointer; }
+.btn-success { background:#27ae60; color:#fff; font-size:11px; padding:4px 10px; border-radius:6px; border:none; cursor:pointer; }
+.btn-warning { background:#f39c12; color:#fff; font-size:11px; padding:4px 10px; border-radius:6px; border:none; cursor:pointer; }
+.btn-link { background:none; border:none; color:#2c3e50; font-size:11px; cursor:pointer; text-decoration:underline; padding:2px 0; }
+
+.filter-row { display:flex; gap:8px; margin-bottom:12px; align-items:center; flex-wrap:wrap; }
+.filter-row select, .filter-row input { padding:6px 10px; border:1px solid #e0e0e0; border-radius:6px; font-size:12px; outline:none; }
+
+.record { display:flex; gap:10px; padding:12px 0; border-bottom:1px solid #f0f0f0; align-items:flex-start; }
+.record:last-child { border:none; }
+.record-tag { padding:3px 8px; border-radius:4px; font-size:10px; font-weight:600; flex-shrink:0; white-space:nowrap; }
+.tag-personal { background:#fdeaea; color:#e74c3c; }
+.tag-business { background:#e3f2fd; color:#2980b9; }
+.tag-reimbursed { background:#e8f5e9; color:#27ae60; }
+.tag-pending { background:#fff3e0; color:#f39c12; }
+.record-info { flex:1; min-width:0; }
+.record-title { font-size:14px; font-weight:600; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.record-amount { font-size:16px; font-weight:700; white-space:nowrap; }
+.record-detail { font-size:11px; color:#999; margin-top:3px; line-height:1.5; }
+.record-actions { display:flex; gap:4px; flex-shrink:0; align-items:center; }
+
+.stat-block { margin-bottom:16px; }
+.stat-block h4 { font-size:13px; color:#2c3e50; margin-bottom:8px; }
+.pie-item { display:flex; align-items:center; gap:4px; font-size:12px; }
+.pie-dot { width:10px; height:10px; border-radius:3px; }
+
+.bar-row { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+.bar-label { width:80px; font-size:11px; text-align:right; color:#666; flex-shrink:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bar-track { flex:1; height:20px; background:#f0f0f0; border-radius:4px; overflow:hidden; }
+.bar-val { width:80px; font-size:11px; flex-shrink:0; }
+
+.modal-overlay { display:none; position:fixed; top:0;left:0;right:0;bottom:0; background:rgba(0,0,0,0.4); z-index:99; align-items:center; justify-content:center; }
+.modal-overlay.show { display:flex; }
+.modal { background:#fff; border-radius:12px; padding:24px; max-width:380px; width:90%; }
+.modal h4 { margin-bottom:12px; }
+.modal .btns { display:flex; gap:8px; margin-top:16px; }
+
+.empty-state { text-align:center; padding:40px 20px; color:#ccc; }
+.empty-state .icon { font-size:48px; margin-bottom:8px; }
+
+/* 支付方式标签 */
+.pay-tag { display:inline-block; padding:2px 8px; border-radius:10px; font-size:10px; background:#f0f0f0; margin:0 2px; }
+.pay-tag.wx { background:#e8f5e9; color:#2e7d32; }
+.pay-tag.zfb { background:#e3f2fd; color:#1565c0; }
+.pay-tag.card { background:#fff3e0; color:#e65100; }
+.pay-tag.credit { background:#fce4ec; color:#c62828; }
+.pay-tag.jd { background:#fce4ec; color:#c62828; }
+
+/* 管理面板 */
+.manage-panel { display:none; background:#f9f9f9; border-radius:8px; padding:12px; margin-top:8px; }
+.manage-panel.show { display:block; }
+.manage-item { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid #eee; }
+.manage-item:last-child { border:none; }
+.manage-item span { flex:1; font-size:13px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>💰 记账本</h1>
+</div>
+
+<!-- 月度汇总 -->
+<div class="summary-row">
+  <div class="summary-card personal">
+    <div class="val" id="sumPersonal">¥0</div>
+    <div class="lbl">📌 本月个人支出</div>
+  </div>
+  <div class="summary-card business">
+    <div class="val" id="sumBusiness">¥0</div>
+    <div class="lbl">🏢 本月公司支出</div>
+  </div>
+  <div class="summary-card balance">
+    <div class="val" id="sumPending">待报销 ¥0</div>
+    <div class="lbl">📋 未报销金额</div>
+  </div>
+</div>
+
+<!-- Tab -->
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('add')">✏️ 记账</button>
+  <button class="tab" onclick="switchTab('records')">📋 记录</button>
+  <button class="tab" onclick="switchTab('stats')">📊 统计</button>
+</div>
+
+<!-- ====== 记账 ====== -->
+<div id="tab-add" class="tab-content">
+  <div class="card">
+    <h3>记一笔</h3>
+
+    <div class="form-row">
+      <div class="form-group" style="flex:0 0 120px;"><label>日期</label><input type="date" id="expDate"></div>
+      <div class="form-group"><label>金额 (元)</label><input type="number" id="expAmount" placeholder="0.00" step="0.01" min="0.01"></div>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group"><label>支出类型</label>
+        <select id="expType" onchange="onTypeChange()">
+          <option value="personal">📌 个人支出</option>
+          <option value="business">🏢 公司支出（可报销）</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>支付方式 <button class="btn-link" onclick="togglePayManage()" style="font-size:10px;">管理</button></label>
+        <div class="pay-input-wrap" id="payInputWrap">
+          <input type="text" id="expMethod" placeholder="输入或选择…" autocomplete="off" oninput="filterPaySuggestions()" onfocus="filterPaySuggestions()" onblur="hidePaySuggestions()">
+          <div class="pay-suggestions" id="paySuggestions"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="manage-panel" id="managePanel">
+      <div style="font-size:12px;color:#666;margin-bottom:8px;">📋 管理支付方式 — 点击已有方式可删除，下方添加新方式</div>
+      <div id="manageList"></div>
+      <div class="form-row" style="margin-top:8px;">
+        <input type="text" id="newPayMethod" placeholder="新支付方式 (如: 招行信用卡)" style="flex:1;padding:8px;border:1px solid #e0e0e0;border-radius:6px;font-size:13px;">
+        <button class="btn btn-sm btn-outline" onclick="addPayMethod()">+ 添加</button>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group"><label>分类</label>
+        <select id="expCategory">
+          <optgroup label="个人"><option>餐饮</option><option>交通</option><option>购物</option><option>住房</option><option>娱乐</option><option>医疗</option><option>人情</option><option>通讯</option><option>学习</option><option>其他</option></optgroup>
+          <optgroup label="公司"><option>差旅</option><option>招待</option><option>办公用品</option><option>快递</option><option>交通报销</option><option>培训</option><option>其他报销</option></optgroup>
+        </select>
+      </div>
+      <div class="form-group"><label>事由/备注</label><input type="text" id="expNote" placeholder="买了什么、为什么花…"></div>
+    </div>
+
+    <div class="form-row" id="reimburseRow" style="display:none;">
+      <div class="form-group"><label>报销状态</label>
+        <select id="expReimburse">
+          <option value="pending">⏳ 待报销</option>
+          <option value="reimbursed">✅ 已报销</option>
+        </select>
+      </div>
+      <div class="form-group"><label>报销单号/凭证</label><input type="text" id="expReceipt" placeholder="可选"></div>
+    </div>
+
+    <button class="btn btn-primary" onclick="saveExpense()">✅ 记下这笔</button>
+  </div>
+</div>
+
+<!-- ====== 记录 ====== -->
+<div id="tab-records" class="tab-content" style="display:none;">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h3 style="margin:0;">流水记录</h3>
+      <button class="btn btn-sm btn-outline" onclick="exportCSV()">📤 导出CSV</button>
+    </div>
+
+    <div class="filter-row">
+      <select id="filterMonth" onchange="renderRecords()"><option value="all">全部月份</option></select>
+      <select id="filterType" onchange="renderRecords()">
+        <option value="all">全部类型</option>
+        <option value="personal">📌 个人</option>
+        <option value="business">🏢 公司</option>
+        <option value="pending">⏳ 待报销</option>
+      </select>
+      <select id="filterMethod" onchange="renderRecords()"><option value="all">全部渠道</option></select>
+    </div>
+
+    <div id="recordList"><div class="empty-state"><div class="icon">📭</div>暂无记录</div></div>
+  </div>
+</div>
+
+<!-- ====== 统计 ====== -->
+<div id="tab-stats" class="tab-content" style="display:none;">
+  <div class="card">
+    <h3>📊 月度统计</h3>
+    <div class="filter-row">
+      <select id="statsMonth" onchange="renderStats()"></select>
+      <button class="btn btn-sm btn-outline" onclick="renderStats()">刷新</button>
+    </div>
+
+    <div class="stat-block">
+      <h4>📌 个人 vs 🏢 公司</h4>
+      <div id="pieChart" style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;"></div>
+    </div>
+
+    <div class="stat-block">
+      <h4>💳 各支付渠道支出</h4>
+      <div id="methodChart"></div>
+    </div>
+
+    <div class="stat-block">
+      <h4>📂 个人支出分类</h4>
+      <div id="personalCatChart"></div>
+    </div>
+
+    <div class="stat-block">
+      <h4>🏢 公司支出明细</h4>
+      <div id="businessDetail"></div>
+    </div>
+
+    <div class="stat-block">
+      <h4>📋 报销状态</h4>
+      <div id="reimburseSummary"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 删除弹窗 -->
+<div class="modal-overlay" id="deleteModal">
+  <div class="modal">
+    <h4>确认删除？</h4>
+    <p style="font-size:13px;color:#999;" id="deleteInfo"></p>
+    <div class="btns">
+      <button class="btn btn-outline" style="flex:1" onclick="closeDeleteModal()">取消</button>
+      <button class="btn btn-primary" style="flex:1;background:#e74c3c;" onclick="confirmDelete()">删除</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== 支付方式管理 =====
+const DEFAULT_METHODS = ['微信', '支付宝'];
+
+function getPayMethods() {
+  const raw = localStorage.getItem('pay_methods');
+  let methods = raw ? JSON.parse(raw) : [];
+  // 确保默认值存在
+  DEFAULT_METHODS.forEach(m => { if (!methods.includes(m)) methods.unshift(m); });
+  return methods;
+}
+
+function savePayMethods(methods) {
+  localStorage.setItem('pay_methods', JSON.stringify(methods));
+}
+
+function addPayMethod() {
+  const input = document.getElementById('newPayMethod');
+  const name = input.value.trim();
+  if (!name) return;
+  let methods = getPayMethods();
+  if (methods.includes(name)) { alert('已存在'); return; }
+  if (DEFAULT_METHODS.includes(name)) { alert('这是默认方式，已存在'); return; }
+  methods.push(name);
+  savePayMethods(methods);
+  input.value = '';
+  renderManageList();
+  updatePaySuggestions();
+  updateFilterMethods();
+}
+
+function removePayMethod(name) {
+  if (DEFAULT_METHODS.includes(name)) { alert('微信和支付宝是默认方式，不能删除'); return; }
+  if (!confirm('删除"' + name + '"？已有记录不受影响。')) return;
+  let methods = getPayMethods();
+  methods = methods.filter(m => m !== name);
+  savePayMethods(methods);
+  renderManageList();
+  updatePaySuggestions();
+  updateFilterMethods();
+}
+
+function renderManageList() {
+  const methods = getPayMethods();
+  document.getElementById('manageList').innerHTML = methods.map(m => `
+    <div class="manage-item">
+      <span>${DEFAULT_METHODS.includes(m) ? m + ' 🔒' : m}</span>
+      ${!DEFAULT_METHODS.includes(m) ? `<button class="btn btn-danger" onclick="removePayMethod('${m}')">删除</button>` : ''}
+    </div>`).join('');
+}
+
+function togglePayManage() {
+  document.getElementById('managePanel').classList.toggle('show');
+  renderManageList();
+}
+
+// ===== 支付方式下拉建议 =====
+function updatePaySuggestions() {
+  // 更新datalist
+  const methods = getPayMethods();
+  const datalist = document.getElementById('paySuggestions');
+  datalist.innerHTML = methods.map(m => `
+    <div class="pay-suggestion" onmousedown="selectPayMethod('${m}')">
+      <span>${m}</span>
+      ${!DEFAULT_METHODS.includes(m) ? '<span class="remove-hint">点击删除</span>' : ''}
+    </div>`).join('');
+}
+
+function filterPaySuggestions() {
+  const input = document.getElementById('expMethod').value.trim().toLowerCase();
+  const methods = getPayMethods();
+  const filtered = input ? methods.filter(m => m.toLowerCase().includes(input)) : methods;
+  const datalist = document.getElementById('paySuggestions');
+  datalist.innerHTML = filtered.map(m => `
+    <div class="pay-suggestion" onmousedown="selectPayMethod('${m}')">
+      <span>${m}</span>
+    </div>`).join('');
+  datalist.classList.add('show');
+}
+
+function selectPayMethod(name) {
+  document.getElementById('expMethod').value = name;
+  document.getElementById('paySuggestions').classList.remove('show');
+}
+
+function hidePaySuggestions() {
+  setTimeout(() => document.getElementById('paySuggestions').classList.remove('show'), 200);
+}
+
+function updateFilterMethods() {
+  const data = getData();
+  const methods = new Set(getPayMethods());
+  // 也包含历史记录中用过的（可能已被删除）
+  data.forEach(r => methods.add(r.method));
+  const sel = document.getElementById('filterMethod');
+  sel.innerHTML = '<option value="all">全部渠道</option>';
+  Array.from(methods).sort().forEach(m => {
+    sel.innerHTML += `<option value="${m}">${m}</option>`;
+  });
+}
+
+// ===== 初始化 =====
+document.getElementById('expDate').value = new Date().toISOString().split('T')[0];
+updatePaySuggestions();
+updateFilterMonths();
+updateFilterMethods();
+refreshSummary();
+
+// ===== 切换 =====
+function switchTab(tab) {
+  document.querySelectorAll('.tab-content').forEach(el => el.style.display = 'none');
+  document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + tab).style.display = 'block';
+  event.target.classList.add('active');
+  if (tab === 'records') { updateFilterMonths(); updateFilterMethods(); renderRecords(); }
+  if (tab === 'stats') { updateStatsMonth(); renderStats(); }
+}
+
+function onTypeChange() {
+  const isBiz = document.getElementById('expType').value === 'business';
+  document.getElementById('reimburseRow').style.display = isBiz ? 'flex' : 'none';
+  const cat = document.getElementById('expCategory');
+  cat.innerHTML = isBiz
+    ? '<optgroup label="公司"><option>差旅</option><option>招待</option><option>办公用品</option><option>快递</option><option>交通报销</option><option>培训</option><option>其他报销</option></optgroup>'
+    : '<optgroup label="个人"><option>餐饮</option><option>交通</option><option>购物</option><option>住房</option><option>娱乐</option><option>医疗</option><option>人情</option><option>通讯</option><option>学习</option><option>其他</option></optgroup>';
+}
+
+// ===== 数据 =====
+function getData() {
+  const raw = localStorage.getItem('expense_data');
+  return raw ? JSON.parse(raw) : [];
+}
+
+function saveData(data) {
+  localStorage.setItem('expense_data', JSON.stringify(data));
+}
+
+// ===== 保存 =====
+function saveExpense() {
+  const amount = parseFloat(document.getElementById('expAmount').value);
+  const note = document.getElementById('expNote').value.trim();
+  const method = document.getElementById('expMethod').value.trim();
+
+  if (!amount || amount <= 0) { alert('请输入金额'); return; }
+  if (!method) { alert('请选择或输入支付方式'); return; }
+  if (!note) { alert('请填写事由/备注'); return; }
+
+  // 如果是新的支付方式，自动保存
+  let methods = getPayMethods();
+  if (!methods.includes(method)) {
+    methods.push(method);
+    savePayMethods(methods);
+    updatePaySuggestions();
+    updateFilterMethods();
+  }
+
+  const record = {
+    id: Date.now(),
+    date: document.getElementById('expDate').value,
+    amount: amount,
+    type: document.getElementById('expType').value,
+    method: method,
+    category: document.getElementById('expCategory').value,
+    note: note,
+    reimburse: document.getElementById('expType').value === 'business' ? document.getElementById('expReimburse').value : null,
+    receipt: document.getElementById('expType').value === 'business' ? document.getElementById('expReceipt').value : null,
+  };
+
+  const data = getData();
+  data.unshift(record);
+  saveData(data);
+  clearForm();
+  refreshSummary();
+  alert('✅ 已记录！');
+}
+
+function clearForm() {
+  document.getElementById('expAmount').value = '';
+  document.getElementById('expNote').value = '';
+  document.getElementById('expReceipt').value = '';
+  document.getElementById('expMethod').value = '';
+  document.getElementById('expDate').value = new Date().toISOString().split('T')[0];
+  document.getElementById('expType').value = 'personal';
+  document.getElementById('reimburseRow').style.display = 'none';
+  onTypeChange();
+}
+
+// ===== 月度汇总 =====
+function refreshSummary() {
+  const data = getData();
+  const now = new Date();
+  const thisMonth = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
+
+  let personal = 0, business = 0, pending = 0;
+  data.forEach(r => {
+    if (r.date.startsWith(thisMonth)) {
+      if (r.type === 'personal') personal += r.amount;
+      else { business += r.amount; if (r.reimburse === 'pending') pending += r.amount; }
+    }
+  });
+
+  document.getElementById('sumPersonal').textContent = '¥' + personal.toFixed(2);
+  document.getElementById('sumBusiness').textContent = '¥' + business.toFixed(2);
+  document.getElementById('sumPending').textContent = '待报销 ¥' + pending.toFixed(2);
+}
+
+// ===== 记录列表 =====
+function updateFilterMonths() {
+  const data = getData();
+  const months = new Set();
+  data.forEach(r => months.add(r.date.substring(0,7)));
+  const sel = document.getElementById('filterMonth');
+  sel.innerHTML = '<option value="all">全部月份</option>';
+  Array.from(months).sort().reverse().forEach(m => {
+    sel.innerHTML += `<option value="${m}">${m}</option>`;
+  });
+}
+
+function renderRecords() {
+  const data = getData();
+  const filterMonth = document.getElementById('filterMonth').value;
+  const filterType = document.getElementById('filterType').value;
+  const filterMethod = document.getElementById('filterMethod').value;
+
+  let filtered = data.filter(r => {
+    if (filterMonth !== 'all' && !r.date.startsWith(filterMonth)) return false;
+    if (filterType === 'personal' && r.type !== 'personal') return false;
+    if (filterType === 'business' && r.type !== 'business') return false;
+    if (filterType === 'pending' && r.reimburse !== 'pending') return false;
+    if (filterMethod !== 'all' && r.method !== filterMethod) return false;
+    return true;
+  });
+
+  const total = filtered.reduce((s,r) => s + r.amount, 0);
+  const container = document.getElementById('recordList');
+
+  if (filtered.length === 0) {
+    container.innerHTML = '<div class="empty-state"><div class="icon">📭</div>暂无匹配记录</div>';
+    return;
+  }
+
+  let html = `<div style="font-size:12px;color:#999;margin-bottom:8px;">共 ${filtered.length} 笔，合计 <b>¥${total.toFixed(2)}</b></div>`;
+
+  filtered.forEach(r => {
+    const isBiz = r.type === 'business';
+    const tagClass = isBiz ? (r.reimburse === 'reimbursed' ? 'tag-reimbursed' : 'tag-pending') : 'tag-personal';
+    const tagText = isBiz ? (r.reimburse === 'reimbursed' ? '✅ 已报销' : '⏳ 待报销') : '📌 个人';
+    const amountColor = isBiz ? '#2980b9' : '#e74c3c';
+
+    html += `
+    <div class="record">
+      <span class="record-tag ${tagClass}">${tagText}</span>
+      <div class="record-info">
+        <div class="record-title">
+          ${r.category} · ${r.note}
+          <span class="record-amount" style="color:${amountColor};">¥${r.amount.toFixed(2)}</span>
+        </div>
+        <div class="record-detail">
+          ${r.date} · ${r.method}
+          ${r.receipt ? ' · 凭证:' + r.receipt : ''}
+        </div>
+      </div>
+      <div class="record-actions">
+        ${isBiz && r.reimburse === 'pending' ? `<button class="btn btn-success" onclick="markReimbursed('${r.id}')">报销</button>` : ''}
+        <button class="btn btn-danger" onclick="askDelete('${r.id}','${r.date} ¥${r.amount.toFixed(2)} ${r.note}')">🗑</button>
+      </div>
+    </div>`;
+  });
+  container.innerHTML = html;
+}
+
+// ===== 标记已报销 =====
+function markReimbursed(id) {
+  const data = getData();
+  const record = data.find(r => r.id == id);
+  if (record) { record.reimburse = 'reimbursed'; saveData(data); refreshSummary(); renderRecords(); }
+}
+
+// ===== 删除 =====
+let deleteId = null;
+function askDelete(id, info) {
+  deleteId = id;
+  document.getElementById('deleteInfo').textContent = info;
+  document.getElementById('deleteModal').classList.add('show');
+}
+function closeDeleteModal() { document.getElementById('deleteModal').classList.remove('show'); deleteId = null; }
+function confirmDelete() {
+  if (!deleteId) return;
+  const data = getData();
+  const idx = data.findIndex(r => r.id == deleteId);
+  if (idx >= 0) { data.splice(idx, 1); saveData(data); }
+  closeDeleteModal();
+  refreshSummary();
+  renderRecords();
+}
+
+// ===== 统计 =====
+function updateStatsMonth() {
+  const data = getData();
+  const months = new Set();
+  data.forEach(r => months.add(r.date.substring(0,7)));
+  const sel = document.getElementById('statsMonth');
+  const now = new Date();
+  const thisMonth = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
+  sel.innerHTML = '';
+  Array.from(months).sort().reverse().forEach(m => {
+    sel.innerHTML += `<option value="${m}" ${m===thisMonth?'selected':''}>${m}</option>`;
+  });
+  if (months.size === 0) sel.innerHTML = `<option value="${thisMonth}">${thisMonth}</option>`;
+}
+
+function renderStats() {
+  const data = getData();
+  const month = document.getElementById('statsMonth').value;
+  const filtered = data.filter(r => r.date.startsWith(month));
+
+  const personalTotal = filtered.filter(r=>r.type==='personal').reduce((s,r)=>s+r.amount,0);
+  const bizTotal = filtered.filter(r=>r.type==='business').reduce((s,r)=>s+r.amount,0);
+  const bizPending = filtered.filter(r=>r.type==='business'&&r.reimburse==='pending').reduce((s,r)=>s+r.amount,0);
+  const total = personalTotal + bizTotal;
+
+  // 饼图
+  let pieHtml = '';
+  if (total > 0) {
+    const pPct = Math.round(personalTotal/total*100);
+    const bPct = 100 - pPct;
+    const circumference = 2 * Math.PI * 40;
+    const pDash = circumference * pPct / 100;
+    const bDash = circumference * bPct / 100;
+    pieHtml = `
+    <svg width="100" height="100" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="40" fill="none" stroke="#e74c3c" stroke-width="12"
+        stroke-dasharray="${pDash} ${circumference - pDash}" stroke-dashoffset="${circumference*0.25}" transform="rotate(-90 50 50)"/>
+      <circle cx="50" cy="50" r="40" fill="none" stroke="#2980b9" stroke-width="12"
+        stroke-dasharray="${bDash} ${circumference - bDash}" stroke-dashoffset="${circumference*0.25 - pDash}" transform="rotate(-90 50 50)"/>
+    </svg>
+    <div>
+      <div class="pie-item"><span class="pie-dot" style="background:#e74c3c;"></span>个人 ¥${personalTotal.toFixed(2)} (${pPct}%)</div>
+      <div class="pie-item"><span class="pie-dot" style="background:#2980b9;"></span>公司 ¥${bizTotal.toFixed(2)} (${bPct}%)</div>
+      <div style="font-size:11px;color:#999;margin-top:4px;">合计 ¥${total.toFixed(2)}</div>
+    </div>`;
+  } else {
+    pieHtml = '<div style="color:#ccc;">本月暂无支出记录</div>';
+  }
+  document.getElementById('pieChart').innerHTML = pieHtml;
+
+  // 支付渠道
+  const methods = {};
+  filtered.forEach(r => { methods[r.method] = (methods[r.method]||0) + r.amount; });
+  let methodHtml = '';
+  for (const [k,v] of Object.entries(methods).sort((a,b)=>b[1]-a[1])) {
+    const pct = total > 0 ? Math.round(v/total*100) : 0;
+    methodHtml += `<div class="bar-row">
+      <span class="bar-label" title="${k}">${k}</span>
+      <div class="bar-track"><div style="height:100%;width:${pct}%;background:#2c3e50;border-radius:4px;"></div></div>
+      <span class="bar-val">¥${v.toFixed(2)} (${pct}%)</span>
+    </div>`;
+  }
+  document.getElementById('methodChart').innerHTML = methodHtml || '<div style="color:#ccc;">暂无数据</div>';
+
+  // 个人分类
+  const personalCats = {};
+  filtered.filter(r=>r.type==='personal').forEach(r => {
+    personalCats[r.category] = (personalCats[r.category]||0) + r.amount;
+  });
+  let pcatHtml = '';
+  for (const [k,v] of Object.entries(personalCats).sort((a,b)=>b[1]-a[1])) {
+    const pct = personalTotal > 0 ? Math.round(v/personalTotal*100) : 0;
+    pcatHtml += `<div class="bar-row">
+      <span class="bar-label">${k}</span>
+      <div class="bar-track"><div style="height:100%;width:${pct}%;background:#e74c3c;border-radius:4px;"></div></div>
+      <span class="bar-val">¥${v.toFixed(2)} (${pct}%)</span>
+    </div>`;
+  }
+  document.getElementById('personalCatChart').innerHTML = pcatHtml || '<div style="color:#ccc;">暂无个人支出</div>';
+
+  // 公司明细
+  const bizRecords = filtered.filter(r=>r.type==='business');
+  let bizHtml = '';
+  if (bizRecords.length > 0) {
+    bizHtml = bizRecords.map(r => `
+      <div class="record">
+        <span class="record-tag ${r.reimburse==='reimbursed'?'tag-reimbursed':'tag-pending'}">${r.reimburse==='reimbursed'?'✅ 已报销':'⏳ 待报销'}</span>
+        <div class="record-info">
+          <div class="record-title">${r.category} · ${r.note} <span class="record-amount" style="color:#2980b9;">¥${r.amount.toFixed(2)}</span></div>
+          <div class="record-detail">${r.date} · ${r.method} ${r.receipt?' · 凭证:'+r.receipt:''}</div>
+        </div>
+      </div>`).join('');
+  } else {
+    bizHtml = '<div style="color:#ccc;">本月无公司支出</div>';
+  }
+  document.getElementById('businessDetail').innerHTML = bizHtml;
+
+  // 报销汇总
+  document.getElementById('reimburseSummary').innerHTML = `
+    <div>🏢 公司支出总计：<b style="color:#2980b9;">¥${bizTotal.toFixed(2)}</b></div>
+    <div>✅ 已报销：<b style="color:#27ae60;">¥${(bizTotal-bizPending).toFixed(2)}</b></div>
+    <div>⏳ 待报销：<b style="color:#f39c12;">¥${bizPending.toFixed(2)}</b></div>
+  `;
+}
+
+// ===== 导出 =====
+function exportCSV() {
+  const data = getData();
+  let csv = '日期,金额,类型,支付方式,分类,事由,报销状态,凭证号\n';
+  data.forEach(r => {
+    const typeText = r.type==='personal'?'个人':'公司';
+    const reimburseText = r.type==='business' ? (r.reimburse==='reimbursed'?'已报销':'待报销') : '';
+    csv += `${r.date},${r.amount.toFixed(2)},${typeText},${r.method},${r.category},"${r.note}",${reimburseText},"${r.receipt||''}"\n`;
+  });
+  const blob = new Blob(['﻿' + csv], {type:'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `记账明细_${new Date().toISOString().split('T')[0]}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ===== PWA注册 =====
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+// 初始
+updateFilterMonths();
+updateStatsMonth();
+</script>
+</body>
+</html>
